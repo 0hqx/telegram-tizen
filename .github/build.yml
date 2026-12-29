@@ -1,0 +1,138 @@
+name: Build WGT
+
+on:
+  push:
+    branches: [feat/netflix-ui]
+  workflow_dispatch:
+    inputs:
+      auto_update:
+        description: "Auto update from"
+        type: choice
+        options: [my-fork, "off", original]
+        default: my-fork
+      diagnostics:
+        description: "Send diagnostic logs (to the original author's server)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # to publish the update branch
+    env:
+      AUTO_UPDATE: ${{ inputs.auto_update || 'my-fork' }}
+      DIAGNOSTICS: ${{ inputs.diagnostics || false }}
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y zsh
+
+      - name: Add Telegram API ID and hash
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          [[ "$TG_API_ID" =~ ^[1-9][0-9]*$ ]] || { echo "TG_API_ID secret missing or invalid"; exit 1; }
+          [[ "$TG_API_HASH" =~ ^[0-9a-f]{32}$ ]] || { echo "TG_API_HASH secret missing or invalid"; exit 1; }
+          sed -i "s/^var TG_API_ID = .*/var TG_API_ID = $TG_API_ID;/; s/^var TG_API_HASH = .*/var TG_API_HASH = \"$TG_API_HASH\";/" app/js/config.js
+          grep -q "^var TG_API_ID = $TG_API_ID;" app/js/config.js
+          grep -q "^var TG_API_HASH = \"$TG_API_HASH\";" app/js/config.js
+
+      - name: Add TMDB key (optional, for posters)
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+        run: |
+          if [[ "$TMDB_KEY" =~ ^[0-9a-f]{32}$ ]]; then
+            printf '\nvar TMDB_KEY = "%s";\n' "$TMDB_KEY" >> app/js/sites.local.js
+          else
+            echo "::warning::TMDB_KEY not set or invalid, building without posters"
+          fi
+
+      - name: Set diagnostics and auto update
+        env:
+          UPDATE_PRIVATE_KEY: ${{ secrets.UPDATE_PRIVATE_KEY }}
+        run: |
+          if [ "$DIAGNOSTICS" = "true" ]; then diag=""; else diag="off"; fi
+          sed -i "s/^var DIAG_TO = .*/var DIAG_TO = \"$diag\";/" app/js/config.js
+          grep -q "^var DIAG_TO = \"$diag\";" app/js/config.js
+
+          export CHANNEL="updates-${GITHUB_REF_NAME//\//-}"
+          echo "CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
+
+          if [ "$AUTO_UPDATE" = "my-fork" ]; then
+            [ -n "$UPDATE_PRIVATE_KEY" ] || { echo "UPDATE_PRIVATE_KEY secret is missing"; exit 1; }
+            (umask 077; printf '%s\n' "$UPDATE_PRIVATE_KEY" > "$RUNNER_TEMP/key.pem")
+            PUBKEY=$(openssl pkey -in "$RUNNER_TEMP/key.pem" -pubout -outform DER | base64 -w0)
+            sed -i "s|var PUBKEY = \"[^\"]*\";|var PUBKEY = \"$PUBKEY\";|" app/js/boot.js
+            grep -qF "var PUBKEY = \"$PUBKEY\";" app/js/boot.js
+            # a higher version on every build, so the TV sees it as new
+            VERSION="2.0.${GITHUB_RUN_NUMBER}"
+            sed -i "s/^\([[:space:]]*\)version=\"[^\"]*\"/\1version=\"$VERSION\"/" app/config.xml
+            sed -i "s/var PACKAGED_FALLBACK = \"[^\"]*\";/var PACKAGED_FALLBACK = \"$VERSION\";/" app/js/boot.js
+          fi
+
+          python3 - <<'PY'
+          import os, re
+          mode = os.environ["AUTO_UPDATE"]
+          urls = []
+          if mode == "my-fork":
+              urls = [f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/{os.environ['CHANNEL']}/manifest.json"]
+          elif mode == "original":
+              urls = ["https://raw.githubusercontent.com/titlog/telegram-tizen/master/update/manifest.json"]
+          path = "app/js/update.js"
+          src = open(path, encoding="utf-8").read()
+          line = "var MANIFESTS = [" + ", ".join('"%s"' % u for u in urls) + "];"
+          src, n = re.subn(r"var MANIFESTS = \[.*?\];[^\n]*", lambda m: line, src, flags=re.S)
+          assert n == 1, "MANIFESTS not found in update.js"
+          open(path, "w", encoding="utf-8").write(src)
+          PY
+
+      - run: zsh build/bundle.sh app/js/tg.bundle.js
+      - run: cd app && zip -qr ../telegram-tizen.wgt .
+      - uses: actions/upload-artifact@v4
+        id: upload
+        with:
+          name: telegram-tizen-wgt
+          path: telegram-tizen.wgt
+          if-no-files-found: error
+          retention-days: 1   # backstop if the cleanup job is cancelled or fails
+
+      - name: Publish update to my fork
+        if: env.AUTO_UPDATE == 'my-fork'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo unused > "$RUNNER_TEMP/pass"
+          node tools/update-release.mjs --worktree \
+            --key "$RUNNER_TEMP/key.pem" --pass "$RUNNER_TEMP/pass" \
+            --base "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$CHANNEL/" \
+            --out "$RUNNER_TEMP/update"
+          rm "$RUNNER_TEMP/key.pem"
+          cd "$RUNNER_TEMP/update"
+          git init -q
+          git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "update 2.0.$GITHUB_RUN_NUMBER"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "HEAD:refs/heads/$CHANNEL"
+
+  cleanup:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Wait 2 minutes
+        run: sleep 120
+      - name: Delete the artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${{ needs.build.outputs.artifact_id }}"
