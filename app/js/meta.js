@@ -1,14 +1,19 @@
 /* TMDB metadata. Needs `var TMDB_KEY = "<v3 key>";` in js/sites.local.js; without it nothing is requested. */
 var Meta = (function () {
     "use strict";
-    var API = "https://api.themoviedb.org/3/", IMG = "https://image.tmdb.org/t/p/", KEY = "tg.tmdb.v3", MAX = 200, WEEK = 6048e5;
+    var API = "https://api.themoviedb.org/3/", IMG = "https://image.tmdb.org/t/p/", KEY = "tg.tmdb.v4", MAX = 200, WEEK = 6048e5;
     var cache = {}, waiting = {}, queue = [], busy = 0;
     try { cache = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
     function query(it) {
         var e = Episodes.of(it);
         if (e) { return { type: "tv", q: e.show, year: e.year }; }
-        var t = it.title.replace(/[._]+/g, " "), y = /\b(19|20)\d\d\b/.exec(t);
-        return { type: "movie", q: t.replace(/[\[(]?\b((19|20)\d\d|480p|720p|1080p|2160p|4k|web-?dl|webrip|bluray|hdrip|x26[45]|hevc)\b.*$/i, "").trim() || t, year: (it.info && it.info.year) || (y ? y[0] : "") };
+        var t = String(it.title), f = String(it.fileName || "");
+        if (!/\b(19|20)\d\d\b/.test(t) && /\b(19|20)\d\d\b/.test(f)) { t = f; }
+        t = t.split("\n")[0].replace(/\.(mkv|mp4|m4v|webm|mov|avi|ts)$/i, "").replace(/@\w+/g, " ").replace(/[._]+/g, " ");
+        var y = /^(.+)[\s\[(]((?:19|20)\d\d)\b/.exec(t);
+        if (y) { t = y[1]; }
+        var cut = t.replace(/[\[(]?\b(480p|720p|1080p|2160p|4k|web-?dl|webrip|bluray|hdrip|x26[45]|hevc)\b.*$/i, "").replace(/[\s\[(\-]+$/, "").trim();
+        return { type: "movie", q: cut || t.trim(), year: (it.info && it.info.year) || (y ? y[2] : "") };
     }
     function id(q) { return q.type + "|" + q.q.toLowerCase() + "|" + q.year + "|" + I18n.lang; }
     function get(path, params) {
@@ -38,7 +43,8 @@ var Meta = (function () {
             if (!hit) { return { none: true }; }
             return get(q.type + "/" + hit.id, "&append_to_response=credits").then(function (d) {
                 return {
-                    id: d.id, type: q.type,
+                    id: d.id, type: q.type, runtime: d.runtime || 0,
+                    director: (((d.credits && d.credits.crew) || []).filter(function (c) { return c.job === "Director"; })[0] || {}).name || "",
                     title: d.title || d.name, year: String(d.release_date || d.first_air_date || "").slice(0, 4),
                     overview: String(d.overview || "").slice(0, 600), rating: d.vote_count ? d.vote_average.toFixed(1) : "",
                     genres: (d.genres || []).slice(0, 3).map(function (g) { return g.name; }),
@@ -79,6 +85,8 @@ var Meta = (function () {
                 seasons[k] = out; done(out);
             }).catch(function (e) { Log.report("meta", String(e.message).slice(0, 40)); });
         },
+        key: function (it) { var q = query(it); return q.type + "|" + q.q.toLowerCase() + "|" + (q.type === "movie" ? q.year : ""); },
+        name: function (it) { return query(it).q; },
         peek: function (it) { var m = cache[id(query(it))]; return m && !m.none ? m : null; },
         want: function (it, done) {
             if (typeof TMDB_KEY === "undefined" || !TMDB_KEY) { return; }

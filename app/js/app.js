@@ -1438,6 +1438,7 @@
     }
 
     Browse.init($("browse"), {
+        title: function () { return (S.src && S.src.title) || ""; },
         thumb: function (it) { var th = S.thumbs[it.fileKey]; return th && th.url; },
         want: function (it) { if (S.thumbs[it.fileKey] === undefined && S.thumbQ.indexOf(it) < 0) { S.thumbQ.push(it); pumpThumbs(); } }
     });
@@ -1455,6 +1456,8 @@
     }
 
     function renderGrid() {
+        if (S.autoGen !== S.gen) { S.autoGen = S.gen; S.auto = 0; }
+        if (browsing() && S.auto < 5 && S.next !== undefined && S.next !== null) { S.auto++; setTimeout(loadMore, 300); }
         if (Detail.isOpen() && S.loading && !S.items.length) { Detail.close(); }
         var html = "";
         var rowsView = browsing();

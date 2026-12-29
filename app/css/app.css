@@ -369,3 +369,8 @@ body, #home, #browse, #detail { background: #0B0D12; color: #FFF7E6; }
 #menu .mi.focus { background: #FFF7E6; color: #0B0D12; border-radius: 12px; }
 #browse, #detail, #ov, #menu { font-family: 'Inter', sans-serif; }
 .bh h1, .br h2, .dt-head h1, #ov-title { font-family: 'Open Sans', sans-serif; }
+.bsrc { position: absolute; left: 70px; top: 30px; margin: 0; font-size: 44px; }
+.br { top: 110px; }
+.bc .bi { position: absolute; left: 0; right: 0; bottom: 0; padding: 50px 14px 14px; background: linear-gradient(0deg, rgba(0,0,0,.95), transparent); }
+.bc .bi .bn { font-size: 22px; font-weight: 700; max-height: 56px; overflow: hidden; }
+.bc .bi .br8 { font-size: 20px; color: #ffc83d; margin-top: 4px; }
