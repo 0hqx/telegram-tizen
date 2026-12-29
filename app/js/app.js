@@ -1437,9 +1437,29 @@
         return "background:linear-gradient(135deg,hsl(" + h + ",45%,26%),hsl(" + ((h + 40) % 360) + ",50%,12%))";
     }
 
+    Browse.init($("browse"), {
+        thumb: function (it) { var th = S.thumbs[it.fileKey]; return th && th.url; },
+        want: function (it) { if (S.thumbs[it.fileKey] === undefined && S.thumbQ.indexOf(it) < 0) { S.thumbQ.push(it); pumpThumbs(); } }
+    });
+    Detail.init($("detail"), {
+        items: function () { return S.items; },
+        thumb: function (it) { var th = S.thumbs[it.fileKey]; return th && th.url; },
+        want: function (it) { if (S.thumbs[it.fileKey] === undefined && S.thumbQ.indexOf(it) < 0) { S.thumbQ.push(it); pumpThumbs(); } },
+        hasMore: function () { return S.next !== undefined && S.next !== null && !S.loading; },
+        more: function () { return loadMore(); },
+        play: function (it) { S.enterArmed = false; play(it); }
+    });
+    function browsing() {
+        return !!S.items.length && !(S.src && (S.src.kind === "search" || S.src.kind === "history")) &&
+               !S.items.some(function (it) { return it.kind === "music"; });
+    }
+
     function renderGrid() {
+        if (Detail.isOpen() && S.loading && !S.items.length) { Detail.close(); }
         var html = "";
-        S.items.forEach(function (it, i) { html += cardHtml(it, i); });
+        var rowsView = browsing();
+        $("browse").classList.toggle("hide", !rowsView);
+        if (!rowsView) { S.items.forEach(function (it, i) { html += cardHtml(it, i); }); }
         $("grid").innerHTML = html;
         $("grid").style.height = TOP + Math.ceil(S.items.length / COLS) * PITCH_Y + "px";
         if (S.loading && !S.items.length) {
@@ -1457,6 +1477,7 @@
     }
 
     function updateFocus() {
+        if (browsing()) { Browse.sync(S.items, S.zone === "grid"); return; }
         var old = document.querySelector(".card.focus");
         if (old) { old.classList.remove("focus"); }
         if (!S.items.length) { return; }
@@ -1492,6 +1513,7 @@
             return;
         }
         S.thumbs[it.fileKey] = c;
+        if (browsing()) { Browse.refresh(); return; }
         var i = S.items.indexOf(it), el = i >= 0 && $("c" + i);
         if (el) {
             var th = el.querySelector(".thumb");
@@ -2620,10 +2642,10 @@
         rows.push({ label: "← " + rateText(S.rate) + (S.rate === 1 ? paren(T("正常")) : "") + " →", speed: true, act: closeMenu });
         rows.push({ h: T("画面") });
         rows.push({ label: "← " + fitText(S.fit) + " →", fit: true, act: closeMenu });
-        if (tr.audio.length > 1) {
+        if (tr.audio.length) {
             rows.push({ h: T("音轨") });
             tr.audio.forEach(function (a, i) {
-                rows.push({ label: audioLabel(a, i) + (a.ok ? "" : paren(a.why)), ck: a.current, dis: !a.ok, act: function () { closeMenu(); switchAudio(a.key); } });
+                rows.push({ label: audioLabel(a, i) + (a.ok ? "" : paren(a.why)), ck: a.current, dis: !a.ok, act: function () { closeMenu(); if (!a.current) { switchAudio(a.key); } } });
             });
         }
         rows.push({ h: T("字幕") });
@@ -2816,6 +2838,8 @@
         [/\s-\s(\d{1,3})(?=\s|$|\[|\.)/, function (m) { return +m[1]; }]
     ];
     function episodeOf(it) {
+        var p = Episodes.of(it);
+        if (p) { return { series: p.show.toLowerCase().replace(/[\s\-]+/g, ""), ep: p.season * 1000 + p.from, end: p.season * 1000 + p.to }; }
         var srcs = [it.title || "", (it.fileName || "").replace(/\.[a-z0-9]{2,4}$/i, "")];
         for (var j = 0; j < srcs.length; j++) {
             for (var i = 0; i < EP_PATTERNS.length; i++) {
@@ -2841,7 +2865,7 @@
         S.items.forEach(function (x) {
             if (x === it || (x.kind === "web") !== (it.kind === "web")) { return; }
             var e = episodeOf(x);
-            if (e && e.series === me.series && e.ep > me.ep && e.ep < bestEp) { best = x; bestEp = e.ep; }
+            if (e && e.series === me.series && e.ep > (me.end || me.ep) && e.ep < bestEp) { best = x; bestEp = e.ep; }
         });
         return best;
     }
@@ -2979,13 +3003,26 @@
             else if (k === 37) { toRail(); }
             return;
         }
+        if (browsing()) {
+            if (k >= 37 && k <= 40) {
+                if (!Browse.move(k)) { toRail(); } else if (Browse.atEnd()) { loadMore(); }
+                return;
+            }
+            var cur = Browse.current();
+            if (cur) { S.focus = S.items.indexOf(cur); }
+        }
         if (k === 37) {
             if (S.focus % COLS === 0) { toRail(); return; }
             S.focus--;
         } else if (k === 39) { if (S.focus + 1 < n && (S.focus + 1) % COLS) { S.focus++; } }
         else if (k === 38) { if (S.focus >= COLS) { S.focus -= COLS; } }
         else if (k === 40) { S.focus = Math.min(n - 1, S.focus + COLS); }
-        else if (k === 13) { S.enterArmed = false; play(S.items[S.focus]); return; }
+        else if (k === 13) {
+            var x = S.items[S.focus];
+            S.enterArmed = false;
+            if ((browsing() || S.src.kind === "search") && x.kind !== "web" && x.kind !== "music") { Detail.open(x); } else { play(x); }
+            return;
+        }
         else if (FWD_KEYS[k]) { openFwd(S.items[S.focus], "网格上按 " + FWD_KEYS[k]); return; }
         else { return; }
         updateFocus();
@@ -3101,7 +3138,8 @@
         else if (k === 37) { nudge(-stepFor(k, "small")); }
         else if (k === 39) { nudge(stepFor(k, "small")); }
         else if (k === 38 || k === 417) { nudge(stepFor(k, "big")); }
-        else if (k === 40 || k === 412) { nudge(-stepFor(k, "big")); }
+        else if (k === 40) { openMenu(); }
+        else if (k === 412) { nudge(-stepFor(k, "big")); }
         else { showOverlay(); hideOverlaySoon(); }
     }
 
@@ -3122,7 +3160,8 @@
         if (S.screen === "opts") { optsKey(k); e.preventDefault(); return; }
         if (S.screen === "show") { showKey(k); e.preventDefault(); return; }
         if (S.screen === "srcmenu") { srcMenuKey(k); e.preventDefault(); return; }
-        if (S.screen === "home") { homeKey(k); e.preventDefault(); }
+        if (S.screen === "home" && Detail.isOpen()) { if (k !== 13 || S.enterArmed) { Detail.key(k); } e.preventDefault(); }
+        else if (S.screen === "home") { homeKey(k); e.preventDefault(); }
         else if (S.screen === "player") { playerKey(k); e.preventDefault(); }
         else if (S.screen === "music") { musicKey(k); e.preventDefault(); }
     });

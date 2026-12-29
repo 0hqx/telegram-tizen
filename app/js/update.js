@@ -19,11 +19,7 @@ var Update = (function () {
      * not resolve and jsDelivr comes and goes. It relays GitHub (see
      * server/diag-worker.mjs in bilibili-tizen) and needs no trust — the
      * manifest is signed and names the bundle's sha256. */
-    var MANIFESTS = [
-        "https://diag.titdev.nl/v1/update/telegram-tizen/manifest.json",
-        "https://raw.githubusercontent.com/titlog/telegram-tizen/master/update/manifest.json",
-        "https://cdn.jsdelivr.net/gh/titlog/telegram-tizen@master/update/manifest.json"
-    ];
+    var MANIFESTS = [];   /* auto update disabled in this fork */
     var FIRST_DELAY = 60000;
     var SOON = 3000;                     /* 出了事（启动出错、读不到来源）：这次开机的检查不等那一分钟，见 soon() */
     var EVERY = 6 * 3600 * 1000;

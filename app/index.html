@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <title>TG 视频</title>
 <link rel="stylesheet" href="css/app.css">
+<style>
+@font-face { font-family: 'Inter'; font-weight: 400; src: url(fonts/inter-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 500; src: url(fonts/inter-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 600; src: url(fonts/inter-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 700; src: url(fonts/inter-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Open Sans'; font-weight: 600; src: url(fonts/open-sans-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Open Sans'; font-weight: 700; src: url(fonts/open-sans-latin-700-normal.woff2) format('woff2'); }
+</style>
 </head>
 <body>
 
@@ -17,6 +25,8 @@
   <div id="main">
     <div id="head"><div id="src-title"></div><div id="src-sub"></div><div id="src-hint" data-i18n>← 换群</div></div>
     <div id="grid-wrap"><div id="grid"></div></div>
+    <div id="browse" class="hide"></div>
+    <div id="detail" class="hide"></div>
     <div id="empty"></div>
   </div>
 </div>
@@ -37,7 +47,7 @@
   </div>
   <div id="perr"></div>
   <!-- 长按确认键：播放速度、音轨、字幕、字幕时间、清晰度、下一集、转发 -->
-  <div id="menu"><div id="menu-wrap"><div id="menu-list"></div></div><div id="menu-foot" data-i18n>↑↓ 选 · 确认 · ←→ 调速度、画面、字幕时间 · 返回 关掉</div></div>
+  <div id="menu"><div id="menu-wrap"><div id="menu-list"></div></div><div id="menu-foot" data-i18n>↑↓ 选 · ←→ 换栏 · 确认 · 返回 关掉</div></div>
   <!-- 放完了、有下一集 -->
   <div id="upnext"><div class="h" data-i18n>接着放下一集</div><div class="t" id="upnext-t"></div><div class="k" id="upnext-k"></div></div>
 </div>

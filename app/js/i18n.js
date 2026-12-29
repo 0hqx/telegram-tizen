@@ -209,7 +209,10 @@ var I18n = (function () {
         "看到 {0} · {1}": "At {0} · {1}",
         "这里没有视频。<br>在手机上找到想看的片子，长按 → <b>转发</b> → 选这个群，回到电视上按确认刷新。":
             "No videos here.<br>On your phone, long-press a video → <b>Forward</b> → this group, then press OK here to refresh.",
-        "视频": "Video",
+            "继续观看": "Continue Watching",
+        "最近添加": "Recently Added",
+        "↑↓ 选 · ←→ 换栏 · 确认 · 返回 关掉": "↑↓ choose · ←→ column · OK select · Back close",
+    "视频": "Video",
 
         /* ---------- 播放 ---------- */
         "正在打开…": "Opening…",

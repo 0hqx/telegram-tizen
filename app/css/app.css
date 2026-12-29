@@ -302,3 +302,70 @@ html[lang="es"] #opts .sub, html[lang="pt"] #opts .sub { font-size: 24px; line-h
 /* 卡片上的专辑封面：方的，居中（卡片高 324），两边同一张图缩小拉伸铺底，同海报 */
 .thumb img.aimg { left: 126px; width: 324px; height: 324px; object-fit: cover; box-shadow: 0 0 30px rgba(0, 0, 0, 0.6); }
 .card .now { position: absolute; z-index: 1; left: 8px; top: 10px; background: #2aabee; color: #fff; font-size: 22px; padding: 4px 12px; border-radius: 6px; }
+
+#browse { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+.bh-art { position: absolute; right: 0; top: 0; width: 1280px; height: 620px; background-size: cover; }
+.bh-art:after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: linear-gradient(90deg, #000, transparent 55%), linear-gradient(0deg, #000, transparent 45%); }
+.bh { position: absolute; left: 70px; top: 60px; width: 800px; }
+.bh h1 { font-size: 60px; line-height: 1.15; margin: 0 0 16px; max-height: 138px; overflow: hidden; }
+.bh p { font-size: 26px; line-height: 38px; margin: 16px 0; max-height: 152px; overflow: hidden; }
+.bh-meta, .bh-cast { font-size: 24px; color: #b3b3b3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.br { position: absolute; left: 70px; top: 550px; width: 1850px; }
+.br section { position: absolute; left: 0; top: 0; width: 100%; }
+.br h2 { font-size: 30px; margin: 0; height: 56px; }
+.bt { position: relative; height: 360px; will-change: transform; transition: transform .18s ease-out; }
+.bc { position: absolute; top: 0; width: 240px; height: 360px; overflow: hidden; background: #181818; border-radius: 6px; }
+.bc img { width: 100%; height: 100%; object-fit: cover; }
+.bc img.fit { object-fit: contain; }
+.bc.on { box-shadow: 0 0 0 5px #fff; }
+.bc span { position: absolute; left: 10px; font-size: 22px; }
+.bc .bn { bottom: 18px; right: 10px; max-height: 84px; overflow: hidden; text-shadow: 0 0 6px #000; }
+.bc .be { top: 8px; padding: 2px 8px; background: #000; }
+.bc b { position: absolute; left: 0; bottom: 0; height: 6px; background: #e50914; }
+
+#menu { left: 0; width: 1920px; background: rgba(0, 0, 0, 0.9); box-shadow: none; }
+#menu-wrap { width: 1920px; }
+#menu-list { display: flex; padding: 80px 60px 0; }
+#menu .mc { flex: 1; min-width: 0; }
+#menu .mc + .mc { border-left: 2px solid #333; }
+#menu .mh { font-size: 36px; font-weight: bold; color: #fff; }
+#menu .mi.focus { background: #fff; color: #000; }
+#menu .mi.focus .ck { color: #000; }
+
+#detail { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; z-index: 20; }
+#detail.hide { display: none; }
+.dt-art { position: absolute; right: 0; top: 0; width: 1280px; height: 620px; background-size: cover; opacity: .35; }
+.dt-in { position: relative; padding: 50px 70px; }
+.dt-poster { float: left; width: 280px; height: 420px; margin-right: 50px; }
+.dt-head { height: 440px; overflow: hidden; }
+.dt-head h1 { margin: 0 0 12px; font-size: 52px; white-space: nowrap; overflow: hidden; }
+.dt-head p { max-width: 1100px; max-height: 144px; overflow: hidden; font-size: 24px; line-height: 36px; }
+.dt-sub { font-size: 22px; color: #b3b3b3; max-height: 56px; overflow: hidden; }
+.dt-btn, .dt-tab { display: inline-block; margin: 16px 16px 0 0; padding: 10px 28px; font-size: 26px; border: 3px solid transparent; border-radius: 6px; background: #333; }
+.dt-tab.cur { background: #666; }
+.dt-btn.on, .dt-tab.on { background: #fff; color: #000; }
+.dt-list { clear: both; }
+.dt-ep { height: 140px; margin-top: 10px; padding: 8px; border: 3px solid transparent; overflow: hidden; }
+.dt-ep.on { border-color: #fff; background: #222; }
+.dt-ep img, .dt-ep i { float: left; width: 220px; height: 124px; margin-right: 30px; object-fit: cover; background: #222; }
+.dt-ep b { display: block; font-size: 28px; white-space: nowrap; overflow: hidden; }
+.dt-ep p { margin: 8px 0; font-size: 22px; max-height: 62px; overflow: hidden; color: #b3b3b3; }
+
+/* T-Flix theme, after J-Flix's look */
+body, #home, #browse, #detail { background: #0B0D12; color: #FFF7E6; }
+.bh-art:after { background: linear-gradient(90deg, #0B0D12, transparent 60%), linear-gradient(0deg, #0B0D12, transparent 50%); }
+.bh h1, .dt-head h1 { font-weight: 700; }
+.bc { border-radius: 20px; background: #181B23; }
+.bc.on { box-shadow: 0 0 0 5px #FFF7E6, 0 14px 40px rgba(217, 95, 14, .45); }
+.bc b, #ov-fill { background: #D95F0E; }
+.dt-poster, .dt-ep, .dt-ep img, .dt-ep i { border-radius: 14px; }
+.dt-btn, .dt-tab { border-radius: 40px; background: #181B23; }
+.dt-btn.on, .dt-tab.on { background: #FFF7E6; color: #0B0D12; }
+.dt-ep.on { background: #181B23; border-color: #FFF7E6; }
+#ov { background: linear-gradient(0deg, rgba(0,0,0,.92), rgba(0,0,0,.7) 60%, transparent); }
+#ov-title { font-weight: 700; font-size: 44px; text-shadow: 0 1px 3px #000; }
+#ov-bar, #ov-buf, #ov-fill { border-radius: 4px; }
+#ov-dot { background: #FFF7E6; box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+#menu .mi.focus { background: #FFF7E6; color: #0B0D12; border-radius: 12px; }
+#browse, #detail, #ov, #menu { font-family: 'Inter', sans-serif; }
+.bh h1, .br h2, .dt-head h1, #ov-title { font-family: 'Open Sans', sans-serif; }
