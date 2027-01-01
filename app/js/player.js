@@ -240,7 +240,7 @@ var Player = (function () {
 
         /* 高过 1088 的 H.264：Tizen 5.5 / 6.0 的硬件解码器解不了（2026-10-27 诊断日志：四台电视高于 1088 的十四次全是出画面前 code=3，
          * 不高于的十次全成；Tizen 9 放得了；抖音那边同一台 Tizen 6.5 的竖屏 H.264 也是这样，H.265 的竖屏直播却放得了）。
-         * 这台电视放成过一部这么高的（出画面后走了 2 秒），code=3 就不是这个原因。见 docs/播放引擎.md */
+         * 这台电视放成过一部这么高的（出画面后走了 2 秒），code=3 就不是这个原因。见 docs/playback-engine.md */
         var TALL_KEY = "tg.h264tall";
         function tallVideo(sess) {
             var v = null;
@@ -635,7 +635,13 @@ var Player = (function () {
                         R("下载出错（" + lane.name + "，第 " + tries + " 次）" + errStr(e) + "，" + (quick ? "拿到了新的文件引用，马上" : Math.min(10, tries * 2) + " 秒后") + "从 " + mb(lane.win.endOff) + " 接着取");
                         offset = lane.win.endOff;
                         if (!quick) { await sleep(Math.min(10, tries * 2) * 1000); }
-                    } finally { ac.signal.removeEventListener("abort", relay); }
+                    } finally {
+                        ac.signal.removeEventListener("abort", relay);
+                        /* 这一次请求不管怎么结束都断掉（2026-12-30）：onChunk 说停、又没有换个地方重开的（MKV、TS 认出来之后交给各自的读头），是直接
+                         * return 的，relay 又刚摘掉。网址直接读的那种（web.js 的 httpSource，一次要到文件尾）就没人断了：电视在后台
+                         * 一路往下拉，10MB/s 的网一分钟少 600MB 内存，关掉片子也不停，整台电视卡死。读完了的再断一次没有影响 */
+                        one.abort();
+                    }
                 }
             })();
         }

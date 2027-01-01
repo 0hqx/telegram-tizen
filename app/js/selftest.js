@@ -18,7 +18,7 @@
  * 派发和遥控器一样的 keydown。最后一行 SELFTEST: 结束，全部通过 / N 步失败。⚠️ 测完马上 zsh tools/deploy.sh 装回正常构建。 */
 (function () {
     "use strict";
-    if (typeof SELFTEST === "undefined" || ["diag", "loginexpiry", "samples", "music", "legacy", "wakeupdate", "forward", "fit", "live"].indexOf(SELFTEST) < 0) { return; }
+    if (typeof SELFTEST === "undefined" || ["diag", "loginexpiry", "samples", "music", "legacy", "wakeupdate", "forward", "fit", "live", "speed", "film"].indexOf(SELFTEST) < 0) { return; }
 
     var fails = 0, steps = 0;
     function R(s) { Log.report("SELFTEST", s); }
@@ -41,6 +41,19 @@
         return poll();
     }
     function line() { return document.getElementById("opts-diag").textContent; }
+    /* 剩余内存太低就自己退出（2026-12-30：丢下的下载把内存吃光，整台电视卡死、遥控器没反应，四次）。不走限速，每 2 秒看一次 */
+    var memMin = Infinity;
+    (function () {
+        function left() { try { return Math.round(tizen.systeminfo.getAvailableMemory() / 1048576); } catch (e) { return Infinity; } }
+        var t = setInterval(function () {
+            var m = left();
+            memMin = Math.min(memMin, m);
+            if (m >= 150) { return; }
+            clearInterval(t);
+            R("中止：内存只剩 " + m + "MB，自己退出，免得电视卡死");
+            setTimeout(function () { tizen.application.getCurrentApplication().exit(); }, 500);
+        }, 2000);
+    })();
 
     function diagRun() {
         var wasOn = Diag.enabled(), manualId = "";
@@ -191,7 +204,8 @@
     async function sintel() {
         var zh = I18n.lang === "zh", orig = { source: TG.source, subtitlesFor: TG.subtitlesFor, download: TG.download };
         /* 数据源用 web.js 的 httpSource（网页链接里的 MP4 也是它）：顺带看电视上读不读得到 Content-Range（不给大小提示） */
-        var src = await Web.httpSource(SINTEL);
+        var src = await Web.httpSource(SINTEL), headSig = null, inner = src.stream, getMoov = Store.getMoov;
+        src.stream = function (offset, signal, throttle) { headSig = headSig || signal; return inner(offset, signal, throttle); };
         check("探 MKV 的大小（Content-Range）", src.size === 1180090590 && !src.sizeFrom, src.size + " 字节，" + src.probeMs + "ms");
         var it = { key: "selftest:sintel", fileKey: "selftest:sintel", title: "Sintel（自测）", fileName: "Sintel.2010.1080p.mkv", asFile: true, size: src.size,
                    duration: 888, date: new Date(), msg: { id: 0, chat: { id: 0 } }, info: { year: "", rating: "", director: "" }, mime: "video/x-matroska", http: SINTEL };
@@ -202,11 +216,14 @@
             /* 从 1:40 接着放：第一句对白在 1:47 */
             Store.setProgress(it.fileKey, 100, 888, it.title);
             Store.setPrefs(it.fileKey, { sub: undefined, audio: undefined });
+            /* 头每次都现读，不用上一轮存下的：读完头丢下的那条下载要断掉（2026-12-30，见 player.js 的 startStream） */
+            Store.getMoov = function () { return Promise.resolve(null); };
             var t0 = Date.now();
             window.__app.play(it);
             var ok = await until(playing(100.5), 90000);
             check("MKV 从 1:40 接着放", !!ok, ok ? (Date.now() - t0) + "ms 走起来，" + vid().videoWidth + "x" + vid().videoHeight : "90 秒没走起来：" + stateNow());
             if (!ok) { return; }
+            check("MKV 读完头，读头的那条下载断掉了", !!headSig && headSig.aborted, headSig ? (headSig.aborted ? "断了" : "还开着：会在后台一直往下拉，吃光内存") : "没读头");
             var a0 = vid().webkitAudioDecodedByteCount;
             await wait(3000);
             if (a0 === undefined || aacCounted !== true) { R("音频：" + (aacCounted === false ? "这台电视不数解码字节（AAC 也是 0）" : "前面没量到这台电视数不数解码字节（archive.org 那步没走起来）") + "，AC-3 有没有声音要听（提示「" + txt("toast") + "」）"); }
@@ -231,7 +248,7 @@
             check("MKV 快进 15 秒", !!moved, moved ? (Date.now() - t1) + "ms（含停手 0.7 秒），" + before.toFixed(0) + " → " + vid().currentTime.toFixed(0) + " 秒" : "30 秒没到：" + stateNow());
             await backHome();
         } finally {
-            TG.source = orig.source; TG.subtitlesFor = orig.subtitlesFor; TG.download = orig.download;
+            TG.source = orig.source; TG.subtitlesFor = orig.subtitlesFor; TG.download = orig.download; Store.getMoov = getMoov;
         }
     }
 
@@ -522,10 +539,29 @@
         }
     }
 
+    /* 播放速度（issue #7，12-18）：菜单里调、量播放头走多快、跳转重开后还在；换一部片子还是那个速度，再调回 1 倍 */
+    async function speedPart() {
+        try {
+            await localPlay("e_long_2h.mp4", "两小时的片子放起来（下面接着测播放速度）", { speed: true });
+            await localPlay("a_h264_fast.mp4", "换一部片子放起来（上一部调成了 0.5 倍）", { rateKept: 0.5 });
+        } finally { if (Store.rate() !== 1) { Store.setRate(1); R("播放速度没调回 1 倍，直接改了存的（这次运行界面上还是旧的）"); } }
+    }
+    /* --speed：只跑播放速度那一段（12-30 --samples 连着两次在这一段把电视冻住，拿它对照新旧两版）。上次冻死没调回来的速度先调回 1 倍 */
+    async function speedRun() {
+        R("开始（只跑播放速度，存着的速度 " + Store.rate() + "x）");
+        if (!await until(function () { return window.__app.screen() === "home" ? true : null; }, 60000)) { R("中止：没到主页"); return; }
+        if (Store.rate() !== 1) { Store.setRate(1); R("上次留下的速度不是 1 倍：调回 1 倍、重新加载"); await wait(500); location.reload(); return; }
+        try { await speedPart(); } catch (e) { R("中止：" + (e && e.message)); }
+        R(fails ? "结束，" + fails + "/" + steps + " 步失败" : "结束，全部通过（" + steps + " 步）");
+    }
+
     async function samplesRun() {
         R("开始（界面 " + I18n.lang + "）");
         var home = await until(function () { return window.__app.screen() === "home" ? true : null; }, 60000);
         check("启动到主页", !!home, "现在是 " + window.__app.screen());
+        /* 下载没回应时写进日志的「直连 DC」（tg.js 的 knock，12-30）：在电视的引擎上连得上、问得出话 */
+        var kn = await Promise.all([2, 4, 5].map(function (dc) { return TG.knock(dc); }));
+        check("直连 DC2 / 4 / 5 都答话", kn.every(function (x) { return /：通，/.test(x); }), kn.join("").slice(1));
         try {
             for (var i = 0; i < IA.length; i++) {
                 var t0 = performance.now();
@@ -588,12 +624,9 @@
             await localPlay("e_long_2h.mp4", "两小时的片子放起来（下面接着测往后跳、放着的时候冻过）", { seeks: 2, midFreeze: true });
             /* 画面停住、数据都在（issue #10，12-20）：换一个新的 MediaSource 原样重开。上一部用掉了这部片子五分钟一次的原样重开，重新打开一次就清了 */
             await localPlay("e_long_2h.mp4", "两小时的片子放起来（下面接着测画面停住）", { stuck: true });
-            /* 播放速度（issue #7，12-18）：菜单里调、量播放头走多快、跳转重开后还在；换一部片子还是那个速度，再调回 1 倍 */
-            try {
-                await localPlay("e_long_2h.mp4", "两小时的片子放起来（下面接着测播放速度）", { speed: true });
-                await localPlay("a_h264_fast.mp4", "换一部片子放起来（上一部调成了 0.5 倍）", { rateKept: 0.5 });
-            } finally { if (Store.rate() !== 1) { Store.setRate(1); R("播放速度没调回 1 倍，直接改了存的（这次运行界面上还是旧的）"); } }
+            await speedPart();
         } catch (e) { R("中止：" + (e && e.message)); }
+        if (memMin < Infinity) { R("这一轮剩余内存最低 " + memMin + "MB"); }
         R(fails ? "结束，" + fails + "/" + steps + " 步失败" : "结束，全部通过（" + steps + " 步）");
     }
 
@@ -1119,5 +1152,91 @@
         R(fails ? "结束，" + fails + "/" + steps + " 步失败" : "结束，全部通过（" + steps + " 步）");
     }
 
-    setTimeout(SELFTEST === "live" ? liveRun : SELFTEST === "fit" ? fitRun : SELFTEST === "forward" ? forwardRun : SELFTEST === "wakeupdate" ? wakeRun : SELFTEST === "diag" ? diagRun : SELFTEST === "samples" ? samplesRun : SELFTEST === "music" ? musicRun : SELFTEST === "legacy" ? legacyRun : loginExpiryRun, 500);
+    /* ---------- --film（2026-12-31，1.6.0）：播放时 ↓ 开菜单、↑ 只叫出进度条；继续观看；网格上按住确认打开影片信息（问真的维基）、从头放、拿掉；
+     * 设置页、「来源栏显示哪些」没有超出屏幕。片子是 archive.org 的 The General。播放记录换成只有这一部的假的，不碰电视上真的那份 ---------- */
+    async function filmRun() {
+        R("开始");
+        var url = "https://archive.org/details/TheGeneral1926", key0 = "web:" + url, before = window.__app.src();
+        var it = { kind: "web", key: key0, fileKey: key0, url: url, site: "archive.org", title: "The General (1926)", doc: null, image: "", fileName: "", caption: "", size: 0, duration: 0, width: 0, height: 0,
+                   mime: "", date: new Date(), hasCover: false, info: { year: "", rating: "", director: "" } };
+        var orig = { history: Store.history, addHistory: Store.addHistory, upNexts: Store.upNexts };
+        var onPage = function (id) { return document.getElementById(id).classList.contains("on"); };
+        var low = function (sel) { return Math.round(document.querySelector(sel).getBoundingClientRect().bottom); };
+        try {
+            await until(function () { return window.__app.screen() === "home" && !window.__app.live().loading ? true : null; }, 60000);
+            Store.addHistory = function () {};
+            Store.history = function () { return []; };
+            Store.upNexts = function () { return []; };
+            Store.setProgress(key0, 0, 4500, it.title);
+            window.__app.play(it);
+            var ok = await until(playing(1), 90000);
+            check("The General 放起来（archive.org）", !!ok, ok ? vid().videoWidth + "x" + vid().videoHeight : "90 秒没走起来：" + stateNow());
+            if (!ok) { return; }
+            await wait(5000);
+            var t = vid().currentTime;
+            press(40); await wait(500);
+            check("↓ 开菜单，没有快退", menuRows().length > 3 && onPage("menu") && document.getElementById("seekhint").style.display !== "block" && vid().currentTime >= t, menuRows().slice(0, 3).join(" | "));
+            press(10009); await wait(400);
+            check("返回：菜单关了，还在放", !onPage("menu") && window.__app.screen() === "player", window.__app.screen());
+            await wait(4500);
+            press(38); await wait(300);
+            check("↑ 只叫出进度条", onPage("ov") && !onPage("menu") && document.getElementById("seekhint").style.display !== "block", "浮层 " + onPage("ov") + "，菜单 " + onPage("menu"));
+            t = vid().currentTime;
+            press(39); await wait(150);
+            var hint = txt("seekhint");
+            var moved = await until(function () { return vid().currentTime > t + 13 && !vid().seeking ? true : null; }, 30000);
+            check("→ 快进 15 秒", /\+0:15/.test(hint) && !!moved, "提示「" + hint + "」，" + t.toFixed(0) + " → " + vid().currentTime.toFixed(0) + " 秒");
+            window.__app.seekTo(300);
+            await until(function () { return vid().currentTime > 300 && !vid().paused ? true : null; }, 45000);
+            await wait(6000);
+            await backHome();
+            var p = Store.getProgress(key0);
+            check("看到哪里记下了", !!p && p.t > 290 && !p.done, p ? p.t + "/" + p.d + " 秒" : "没记");
+
+            Store.history = function () { return [{ k: key0, kind: "web", url: url, site: "archive.org", image: "", title: it.title, at: Date.now() }]; };
+            await window.__app.openSrc({ id: "__cont", title: T("继续观看"), kind: "continue" });
+            check("「继续观看」里有它", window.__app.items().join() === key0, window.__app.items().length + " 个，卡片「" + ((document.querySelector(".card .meta") || {}).textContent || "") + "」");
+            var t0 = Date.now();
+            await hold(13, 900);
+            check("按住确认：打开影片信息，松开没有开始放", window.__app.screen() === "film", window.__app.screen());
+            await until(function () { return txt("fi-people") || txt("fi-src") ? true : null; }, 40000);
+            var ms = Date.now() - t0;
+            await wait(1200);
+            var img = document.querySelector("#fi-art img");
+            check("维基查到了：导演、演员、评分", /Keaton|基顿|Китон/.test(txt("fi-people")) && !!txt("fi-scores"), ms + "ms，" + txt("fi-title") + " | " + txt("fi-meta") + " | " + txt("fi-scores") + " | 简介 " + txt("fi-text").length + " 字 | " + txt("fi-people").slice(0, 90) + " | " + txt("fi-src"));
+            check("海报显示出来了", !!img && img.complete && img.naturalWidth > 100, img ? img.naturalWidth + "x" + img.naturalHeight : "没有图");
+            check("内容没有压到按钮", low("#fi-file") <= document.getElementById("fi-btns").getBoundingClientRect().top, "文字到 " + low("#fi-file") + "，按钮从 " + Math.round(document.getElementById("fi-btns").getBoundingClientRect().top));
+            check("按钮：接着看、从头放、拿掉", document.querySelectorAll("#fi-btns .fb").length === 3 && /\d:\d\d/.test(txt("fi-btns")), txt("fi-btns"));
+            press(39); await wait(200); press(13);
+            var st = await until(playing(0.5), 60000);
+            check("从头放", !!st && vid().currentTime < 60, st ? "t=" + vid().currentTime.toFixed(1) : "60 秒没走起来：" + stateNow());
+            window.__app.seekTo(120);
+            await until(function () { return vid().currentTime > 120 ? true : null; }, 45000);
+            await wait(6000);
+            await backHome(); await wait(500);
+            press(13);
+            var again = await until(function () { return vid().currentTime > 110 && !vid().paused && window.__app.screen() === "player" ? true : null; }, 60000);
+            check("短按：从上次的地方接着放", !!again, stateNow());
+            await backHome();
+            await hold(13, 900); await wait(500);
+            press(39); await wait(150); press(39); await wait(150); press(13); await wait(2500);
+            var src1 = window.__app.src();
+            check("拿掉了最后一部：回到上次看的群，不停在空页面；看到哪里还在", window.__app.screen() === "home" && !!src1 && src1.kind !== "continue" && Store.getProgress(key0).t > 100,
+                  "来源种类 " + (src1 && src1.kind) + "，" + window.__app.items().length + " 个视频，提示「" + txt("toast") + "」");
+
+            window.__app.openOpts(); await wait(500);
+            var o = low("#opts .sub");
+            window.__app.openShow(); await wait(800);
+            var h = low("#show .foot");
+            check("设置页、「来源栏显示哪些」没有超出屏幕", o <= 1075 && h <= 1075, "到 " + o + "、" + h + "（1080），界面 " + I18n.lang);
+            press(10009); await wait(400); press(10009); await wait(400);
+        } finally {
+            Store.history = orig.history; Store.addHistory = orig.addHistory; Store.upNexts = orig.upNexts;
+            if (before && window.__app.screen() === "home") { window.__app.openSrc(before); }
+            R("内存最低剩 " + memMin + "MB");
+            R(fails ? "结束，" + fails + "/" + steps + " 步失败" : "结束，全部通过（" + steps + " 步）");
+        }
+    }
+
+    setTimeout(SELFTEST === "film" ? filmRun : SELFTEST === "speed" ? speedRun : SELFTEST === "live" ? liveRun : SELFTEST === "fit" ? fitRun : SELFTEST === "forward" ? forwardRun : SELFTEST === "wakeupdate" ? wakeRun : SELFTEST === "diag" ? diagRun : SELFTEST === "samples" ? samplesRun : SELFTEST === "music" ? musicRun : SELFTEST === "legacy" ? legacyRun : loginExpiryRun, 500);
 })();
